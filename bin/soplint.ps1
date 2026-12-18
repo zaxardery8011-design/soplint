@@ -29,6 +29,21 @@ if ($LASTEXITCODE -ne 0) {
     exit 1
 }
 
+# Label runs that include bundled fixtures, including a copied example config.
+$configData = Get-Content -LiteralPath $configPath -Raw -Encoding utf8 | ConvertFrom-Json
+$configDir = Split-Path -Parent $configPath
+$fixtureRoot = [System.IO.Path]::GetFullPath((Join-Path $repoRoot 'tests/fixtures/pass')) + [System.IO.Path]::DirectorySeparatorChar
+$usesPackageFixture = $false
+foreach ($field in @('memory_dir', 'claude_md_path', 'beliefs_log', 'index_file')) {
+    $value = [string]$configData.$field
+    if ($value) {
+        $resolvedValue = [System.IO.Path]::GetFullPath((Join-Path $configDir $value))
+        if ($resolvedValue.StartsWith($fixtureRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
+            $usesPackageFixture = $true
+        }
+    }
+}
+
 $scripts = @(Get-ChildItem -LiteralPath $checksDir -Filter '*.ps1' -File | Sort-Object Name)
 if ($scripts.Count -ne 4) {
     Write-Host "FAIL runner expected 4 check scripts but found $($scripts.Count)" -ForegroundColor Red
@@ -60,6 +75,9 @@ $elapsed = [math]::Round(((Get-Date) - $started).TotalSeconds, 2)
 Write-Host ''
 Write-Host ('=' * 60)
 if ($fail -eq 0) {
+    if ($usesPackageFixture) {
+        Write-Host 'PACKAGE FIXTURE: this green result includes bundled demo files; it does not verify your agent.' -ForegroundColor Yellow
+    }
     Write-Host "SOPLINT: $pass pass / 0 fail (${elapsed}s)" -ForegroundColor Green
     exit 0
 }
