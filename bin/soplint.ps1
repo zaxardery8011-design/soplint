@@ -37,7 +37,11 @@ $usesPackageFixture = $false
 foreach ($field in @('memory_dir', 'claude_md_path', 'beliefs_log', 'index_file')) {
     $value = [string]$configData.$field
     if ($value) {
-        $resolvedValue = [System.IO.Path]::GetFullPath((Join-Path $configDir $value))
+        $resolvedValue = if ([System.IO.Path]::IsPathRooted($value)) {
+            [System.IO.Path]::GetFullPath($value)
+        } else {
+            [System.IO.Path]::GetFullPath((Join-Path $configDir $value))
+        }
         if ($resolvedValue.StartsWith($fixtureRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
             $usesPackageFixture = $true
         }
