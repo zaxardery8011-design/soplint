@@ -49,8 +49,8 @@ Each check exits non-zero on failure, so wiring into CI or a cron job is trivial
 
 `hooks/pretool-guard.ps1` runs as a PreToolUse hook. For shell commands, it reduces the PowerShell input to AST command signatures before applying external deny/novelty regex rules, avoiding common quoted-string false positives. This is a guardrail, not a sandbox. Rules live in external JSON:
 
-- **Deny rules.** Hard red lines, bypassable with `skip-guard`. Example shipped: an agent must never respawn its own daemon (learned via cascade process death).
-- **Novelty gate.** Before the agent builds a new tool, it must prove it scanned existing tools first (an acknowledgement comment). The agent that rebuilds tools it already has is burning your money twice.
+- **Deny rules.** Hard red lines, checked first and never bypassed by `skip-guard`. Example shipped: an agent must never respawn its own daemon (learned via cascade process death).
+- **Novelty gate.** Before the agent builds a new tool, it must prove it scanned existing tools first (an acknowledgement comment). `skip-guard` skips only this gate, acting as an acknowledgement. The agent that rebuilds tools it already has is burning your money twice.
 
 See `rules/guard-rules.example.json` for the expected rule-file shape.
 
@@ -108,6 +108,8 @@ In CI, run the same command and let non-zero exits fail the build. In a long-run
 ## 中文簡介
 
 soplint 是一個給 AI agent 用的「工作紀律 linter」。
+
+`skip-guard` 只略過 novelty gate（等同已確認）；deny 規則一律優先檢查，不能略過。
 
 它不檢查程式碼風格，而是檢查 agent 是否真的遵守你和它約好的工作規則：例如修正判斷時有沒有留下 belief revision 紀錄、重要決策有沒有同步到操作規範、memory index 是否過大或重複、執行高風險動作前是否被 pretool guard 擋下。
 

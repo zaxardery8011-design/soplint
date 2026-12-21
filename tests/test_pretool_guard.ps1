@@ -23,5 +23,24 @@ if ($LASTEXITCODE -ne 0) { throw "expected safe payload to pass, got $LASTEXITCO
 $blockedPayload | & pwsh -NoProfile -File $guard -Rules $rules 2>$null
 if ($LASTEXITCODE -ne 2) { throw "expected denied payload to exit 2, got $LASTEXITCODE" }
 
-Write-Host 'PASS test_pretool_guard (pass+block)' -ForegroundColor Green
+$cases = @(
+    @{ name = 'deny with skip-guard'; command = 'Stop-Process daemon skip-guard'; expected = 2 }
+    @{ name = 'novelty with skip-guard'; command = 'New-Item tools/helper.ps1 skip-guard'; expected = 0 }
+    @{ name = 'novelty without skip-guard'; command = 'New-Item tools/helper.ps1'; expected = 2 }
+    @{ name = 'safe with skip-guard'; command = 'Get-ChildItem -Path . skip-guard'; expected = 0 }
+)
+
+foreach ($case in $cases) {
+    $payload = @{
+        tool_name = 'Shell'
+        tool_input = @{ command = $case.command }
+    } | ConvertTo-Json -Depth 5 -Compress
+
+    $payload | & pwsh -NoProfile -File $guard -Rules $rules 2>$null
+    if ($LASTEXITCODE -ne $case.expected) {
+        throw "expected $($case.name) to exit $($case.expected), got $LASTEXITCODE"
+    }
+}
+
+Write-Host 'PASS test_pretool_guard (pass+block+4 skip-guard cases)' -ForegroundColor Green
 exit 0

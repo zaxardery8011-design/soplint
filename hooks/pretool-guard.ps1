@@ -53,10 +53,13 @@ function Get-GuardRules {
 function Find-RuleHit {
     param([string]$Text, [object[]]$RuleSet)
     if ([string]::IsNullOrWhiteSpace($Text)) { return $null }
-    if ($Text -match '(?i)\bskip-guard\b') { return $null }
 
     foreach ($rule in $RuleSet) {
         if ($rule.kind -eq 'deny' -and $Text -match $rule.pattern) { return $rule }
+    }
+    if ($Text -match '(?i)\bskip-guard\b') { return $null }
+
+    foreach ($rule in $RuleSet) {
         if ($rule.kind -eq 'novelty_gate' -and $Text -match $rule.pattern) {
             $ack = if ($rule.ack_pattern) { [string]$rule.ack_pattern } else { 'novelty-checked' }
             if ($Text -notmatch $ack) { return $rule }
