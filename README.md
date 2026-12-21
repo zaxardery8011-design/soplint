@@ -49,7 +49,7 @@ Each check exits non-zero on failure, so wiring into CI or a cron job is trivial
 
 `hooks/pretool-guard.ps1` runs as a PreToolUse hook. For shell commands, it reduces the PowerShell input to AST command signatures before applying external deny/novelty regex rules, avoiding common quoted-string false positives. This is a guardrail, not a sandbox. Rules live in external JSON:
 
-- **Deny rules.** Hard red lines. Example shipped: an agent must never respawn its own daemon (learned via cascade process death).
+- **Deny rules.** Hard red lines, bypassable with `skip-guard`. Example shipped: an agent must never respawn its own daemon (learned via cascade process death).
 - **Novelty gate.** Before the agent builds a new tool, it must prove it scanned existing tools first (an acknowledgement comment). The agent that rebuilds tools it already has is burning your money twice.
 
 See `rules/guard-rules.example.json` for the expected rule-file shape.
