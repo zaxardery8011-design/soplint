@@ -30,6 +30,8 @@ One JSON line per revision (`from_belief`, `to_belief`, `trigger`, `confidence_s
 
 Why external file instead of a prompt rule? Because prompt rules fail. I watched my agent violate a written "acknowledge belief changes" rule three times in one day. An agent can ignore an instruction silently; a missing or stale log file is loud. A lint check audits that the log is actually being written. (Could an agent with write access fake entries? Technically yes. That's a far higher bar than ignoring a prompt, and fakes leave greppable inconsistencies.)
 
+Limitation: `belief_revision_audit` checks only that the log exists, is non-empty, and has a recent modification time; it does not validate entries or detect fabricated revisions, and touching a non-empty file can satisfy the freshness check.
+
 ### 2. Discipline checks (run daily via cron / CI)
 
 ```
@@ -51,6 +53,8 @@ Each check exits non-zero on failure, so wiring into CI or a cron job is trivial
 
 - **Deny rules.** Hard red lines, checked first and never bypassed by `skip-guard`. Example shipped: an agent must never respawn its own daemon (learned via cascade process death).
 - **Novelty gate.** Before the agent builds a new tool, it must prove it scanned existing tools first (an acknowledgement comment). `skip-guard` skips only this gate, acting as an acknowledgement. The agent that rebuilds tools it already has is burning your money twice.
+
+For shell commands, a trailing `# novelty-checked` comment is discarded during AST signature extraction and does not acknowledge the gate; the acknowledgement must be present in scanned content or command arguments (for example, `New-Item tools/helper.ps1 novelty-checked`).
 
 See `rules/guard-rules.example.json` for the expected rule-file shape.
 

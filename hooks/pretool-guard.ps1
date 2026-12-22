@@ -30,10 +30,9 @@ function Get-AstCommandSignatures {
         foreach ($element in $command.CommandElements) {
             if ($element -is [System.Management.Automation.Language.CommandParameterAst]) {
                 $parts += '-' + $element.ParameterName
-            } elseif ($element -is [System.Management.Automation.Language.StringConstantExpressionAst]) {
-                if ($element.StringConstantType -eq [System.Management.Automation.Language.StringConstantType]::BareWord) {
-                    $parts += $element.Value
-                }
+            } elseif ($element -is [System.Management.Automation.Language.StringConstantExpressionAst] -or
+                      $element -is [System.Management.Automation.Language.ExpandableStringExpressionAst]) {
+                $parts += $element.Value
             }
         }
         if ($parts.Count -gt 0) { $signatures += ($parts -join ' ') }

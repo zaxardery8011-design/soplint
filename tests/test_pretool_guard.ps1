@@ -24,6 +24,10 @@ $blockedPayload | & pwsh -NoProfile -File $guard -Rules $rules 2>$null
 if ($LASTEXITCODE -ne 2) { throw "expected denied payload to exit 2, got $LASTEXITCODE" }
 
 $cases = @(
+    @{ name = 'deny with single-quoted name'; command = "Stop-Process -Name 'daemon'"; expected = 2 }
+    @{ name = 'deny with double-quoted name'; command = 'Stop-Process -Name "daemon"'; expected = 2 }
+    @{ name = 'deny with bare name parameter'; command = 'Stop-Process -Name daemon'; expected = 2 }
+    @{ name = 'deny with expandable quoted name and skip-guard'; command = 'Stop-Process -Name "${prefix}daemon" skip-guard'; expected = 2 }
     @{ name = 'deny with skip-guard'; command = 'Stop-Process daemon skip-guard'; expected = 2 }
     @{ name = 'novelty with skip-guard'; command = 'New-Item tools/helper.ps1 skip-guard'; expected = 0 }
     @{ name = 'novelty without skip-guard'; command = 'New-Item tools/helper.ps1'; expected = 2 }
@@ -42,5 +46,5 @@ foreach ($case in $cases) {
     }
 }
 
-Write-Host 'PASS test_pretool_guard (pass+block+4 skip-guard cases)' -ForegroundColor Green
+Write-Host 'PASS test_pretool_guard (pass+block+4 quoted/name cases+4 skip-guard cases)' -ForegroundColor Green
 exit 0
