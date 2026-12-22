@@ -7,7 +7,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 function Get-AstCommandSignatures {
-    param([string]$ScriptText)
+    param([string]$ScriptText, [switch]$NormalizeStopProcessNames)
     if ([string]::IsNullOrWhiteSpace($ScriptText)) { return @() }
 
     $tokens = $null
@@ -27,12 +27,31 @@ function Get-AstCommandSignatures {
     $signatures = @()
     foreach ($command in $commandAsts) {
         $parts = @()
+        $isStopProcess = $command.GetCommandName() -ieq 'Stop-Process'
         foreach ($element in $command.CommandElements) {
+            if ($NormalizeStopProcessNames -and $isStopProcess) {
+                # Include colon-bound parameter arguments and comma-separated names.
+                if ($element -is [System.Management.Automation.Language.CommandParameterAst]) {
+                    $parts += '-' + $element.ParameterName
+                }
+                $nameAsts = $element.FindAll({
+                    param($node)
+                    $node -is [System.Management.Automation.Language.StringConstantExpressionAst] -or
+                    $node -is [System.Management.Automation.Language.ExpandableStringExpressionAst]
+                }, $true)
+                foreach ($nameAst in $nameAsts) { $parts += $nameAst.Value }
+                continue
+            }
             if ($element -is [System.Management.Automation.Language.CommandParameterAst]) {
                 $parts += '-' + $element.ParameterName
             } elseif ($element -is [System.Management.Automation.Language.StringConstantExpressionAst] -or
                       $element -is [System.Management.Automation.Language.ExpandableStringExpressionAst]) {
-                $parts += $element.Value
+                $value = $element.Value
+                if ($NormalizeStopProcessNames -and $element -ne $command.CommandElements[0]) {
+                    # A Stop-Process mention in an argument is not a command name.
+                    $value = $value -replace '(?i)Stop-Process', ''
+                }
+                $parts += $value
             }
         }
         if ($parts.Count -gt 0) { $signatures += ($parts -join ' ') }
@@ -50,11 +69,15 @@ function Get-GuardRules {
 }
 
 function Find-RuleHit {
-    param([string]$Text, [object[]]$RuleSet)
+    param([string]$Text, [object[]]$RuleSet, [string]$DaemonText = $null)
     if ([string]::IsNullOrWhiteSpace($Text)) { return $null }
 
     foreach ($rule in $RuleSet) {
-        if ($rule.kind -eq 'deny' -and $Text -match $rule.pattern) { return $rule }
+        $denyText = $Text
+        if ($rule.id -eq 'deny-daemon-self-restart' -and $PSBoundParameters.ContainsKey('DaemonText')) {
+            $denyText = $DaemonText
+        }
+        if ($rule.kind -eq 'deny' -and $denyText -match $rule.pattern) { return $rule }
     }
     if ($Text -match '(?i)\bskip-guard\b') { return $null }
 
@@ -85,6 +108,7 @@ try {
 
     $inputObject = $payload.tool_input
     $parts = @()
+    $daemonParts = @()
 
     if ($inputObject.command) {
         $signatures = Get-AstCommandSignatures -ScriptText ([string]$inputObject.command)
@@ -92,8 +116,11 @@ try {
             $stripped = [string]$inputObject.command
             $stripped = $stripped -replace '"[^"]*"', '' -replace "'[^']*'", '' -replace '`[^`]*`', ''
             $parts += $stripped
+            $daemonParts += $stripped
         } else {
             $parts += $signatures
+            # Keep the existing signature input for every other rule.
+            $daemonParts += Get-AstCommandSignatures -ScriptText ([string]$inputObject.command) -NormalizeStopProcessNames
         }
     }
 
@@ -103,11 +130,12 @@ try {
             if ($text.Length -gt 4000) { $text = $text.Substring(0, 4000) }
             $text = $text -replace '"[^"]*"', '' -replace "'[^']*'", '' -replace '`[^`]*`', ''
             $parts += $text
+            $daemonParts += $text
         }
     }
 
     $haystack = ($parts -join ' ')
-    $hit = Find-RuleHit -Text $haystack -RuleSet $ruleSet
+    $hit = Find-RuleHit -Text $haystack -RuleSet $ruleSet -DaemonText ($daemonParts -join ' ')
     if ($hit) {
         [Console]::Error.WriteLine("[pretool-guard] BLOCKED by $($hit.id): $($hit.reason)")
         exit 2

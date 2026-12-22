@@ -49,7 +49,7 @@ Each check exits non-zero on failure, so wiring into CI or a cron job is trivial
 
 ### 3. Pre-action gate (hook)
 
-`hooks/pretool-guard.ps1` runs as a PreToolUse hook. For shell commands, it reduces the PowerShell input to AST command signatures before applying external deny/novelty regex rules, avoiding common quoted-string false positives. This is a guardrail, not a sandbox. Rules live in external JSON:
+`hooks/pretool-guard.ps1` runs as a PreToolUse hook. For shell commands, it reduces the PowerShell input to AST command signatures before applying external deny/novelty regex rules. The shipped `deny-daemon-self-restart` rule includes colon-bound and comma-separated `Stop-Process` names, and ignores `Stop-Process` mentions in string arguments to other commands. Other rules retain the existing signature extraction. This is a guardrail, not a sandbox. Rules live in external JSON:
 
 - **Deny rules.** Hard red lines, checked first and never bypassed by `skip-guard`. Example shipped: an agent must never respawn its own daemon (learned via cascade process death).
 - **Novelty gate.** Before the agent builds a new tool, it must prove it scanned existing tools first (an acknowledgement comment). `skip-guard` skips only this gate, acting as an acknowledgement. The agent that rebuilds tools it already has is burning your money twice.
