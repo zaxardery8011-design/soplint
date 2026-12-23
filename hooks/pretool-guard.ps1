@@ -29,8 +29,8 @@ function Get-AstCommandSignatures {
         $parts = @()
         foreach ($element in $command.CommandElements) {
             if ($NormalizeStopProcessNames) {
-                # Read colon-bound values and argument lists of every command, so nested
-                # execution is seen. Nested script blocks are visited as their own commands.
+                # Read colon-bound values and argument lists of every command, including
+                # string constants nested inside a script block on that command.
                 if ($element -is [System.Management.Automation.Language.CommandParameterAst]) {
                     $parts += '-' + $element.ParameterName
                 }
@@ -38,8 +38,8 @@ function Get-AstCommandSignatures {
                     param($node)
                     $node -is [System.Management.Automation.Language.StringConstantExpressionAst] -or
                     $node -is [System.Management.Automation.Language.ExpandableStringExpressionAst]
-                }, $false)
-                foreach ($nameAst in $nameAsts) { $parts += $nameAst.Value }
+                }, $true)
+                foreach ($nameAst in $nameAsts) { $parts += ($nameAst.Value -replace '[\r\n]+', ' ') }
                 continue
             }
             if ($element -is [System.Management.Automation.Language.CommandParameterAst]) {
@@ -50,6 +50,27 @@ function Get-AstCommandSignatures {
             }
         }
         if ($parts.Count -gt 0) { $signatures += ($parts -join ' ') }
+    }
+    if ($NormalizeStopProcessNames) {
+        $stringAsts = $ast.FindAll({
+            param($node)
+            $node -is [System.Management.Automation.Language.StringConstantExpressionAst] -or
+            $node -is [System.Management.Automation.Language.ExpandableStringExpressionAst]
+        }, $true)
+        foreach ($stringAst in $stringAsts) {
+            $parentNode = $stringAst.Parent
+            $underCommand = $false
+            while ($null -ne $parentNode) {
+                if ($parentNode -is [System.Management.Automation.Language.CommandAst]) {
+                    $underCommand = $true
+                    break
+                }
+                $parentNode = $parentNode.Parent
+            }
+            if ($underCommand) { continue }
+            $flatValue = $stringAst.Value -replace '[\r\n]+', ' '
+            if (-not [string]::IsNullOrWhiteSpace($flatValue)) { $signatures += $flatValue }
+        }
     }
     return ,$signatures
 }
@@ -65,7 +86,9 @@ function Get-GuardRules {
 
 function Find-RuleHit {
     param([string]$Text, [object[]]$RuleSet, [string]$DaemonText = $null)
-    if ([string]::IsNullOrWhiteSpace($Text)) { return $null }
+    $daemonWasPassed = $PSBoundParameters.ContainsKey('DaemonText')
+    $daemonIsBlank = (-not $daemonWasPassed) -or [string]::IsNullOrWhiteSpace($DaemonText)
+    if ([string]::IsNullOrWhiteSpace($Text) -and $daemonIsBlank) { return $null }
 
     foreach ($rule in $RuleSet) {
         $denyText = $Text
@@ -130,7 +153,7 @@ try {
     }
 
     $haystack = ($parts -join ' ')
-    $hit = Find-RuleHit -Text $haystack -RuleSet $ruleSet -DaemonText ($daemonParts -join ' ')
+    $hit = Find-RuleHit -Text $haystack -RuleSet $ruleSet -DaemonText ($daemonParts -join "`n")
     if ($hit) {
         [Console]::Error.WriteLine("[pretool-guard] BLOCKED by $($hit.id): $($hit.reason)")
         exit 2

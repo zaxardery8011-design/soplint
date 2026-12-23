@@ -44,6 +44,22 @@ $cases = @(
     @{ name = 'novelty with skip-guard'; command = 'New-Item tools/helper.ps1 skip-guard'; expected = 0 }
     @{ name = 'novelty without skip-guard'; command = 'New-Item tools/helper.ps1'; expected = 2 }
     @{ name = 'safe with skip-guard'; command = 'Get-ChildItem -Path . skip-guard'; expected = 0 }
+    @{ name = 'deny name inside filter block'; command = 'Stop-Process -Id (Get-Process | Where-Object { $_.Name -eq ''daemon'' }).Id'; expected = 2 }
+    @{ name = 'deny nested multi-line'; command = "pwsh -Command `"`nStop-Process ```n -Name daemon`""; expected = 2 }
+    @{ name = 'deny piped literal'; command = "'Stop-Process -Name daemon' | Invoke-Expression"; expected = 2 }
+    @{ name = 'deny scriptblock create'; command = "[scriptblock]::Create('Stop-Process -Name daemon').Invoke()"; expected = 2 }
+    @{ name = 'deny Stop-Service'; command = 'Stop-Service daemon'; expected = 2 }
+    @{ name = 'deny spps alias'; command = 'spps -Name daemon'; expected = 2 }
+    @{ name = 'allow unrelated statements'; command = 'Stop-Process -Name notepad; Get-Content daemon.log'; expected = 0 }
+    @{ name = 'allow skills path'; command = 'cat skills/daemon/README.md'; expected = 0 }
+    @{ name = 'deny kill name inside filter'; command = 'kill (Get-Process | ? { $_.Name -eq ''daemon'' }).Id'; expected = 2 }
+    @{ name = 'deny sc.exe stop'; command = 'sc.exe stop agent-daemon'; expected = 2 }
+    @{ name = 'deny pm2 restart'; command = 'pm2 restart agent-daemon'; expected = 2 }
+    @{ name = 'deny systemctl restart'; command = 'systemctl restart worker-daemon'; expected = 2 }
+    @{ name = 'allow service query after restart'; command = 'Restart-Service nginx; Get-Service agent-daemon'; expected = 0 }
+    @{ name = 'allow python skill flag'; command = 'python train.py --skill daemon-ops'; expected = 0 }
+    @{ name = 'allow docker logs'; command = 'docker logs agent-daemon'; expected = 0 }
+    @{ name = 'allow git commit skill message'; command = 'git commit -m "fix skill loader for daemon"'; expected = 0 }
 )
 
 foreach ($case in $cases) {
@@ -58,5 +74,5 @@ foreach ($case in $cases) {
     }
 }
 
-Write-Host 'PASS test_pretool_guard (pass+block+4 quoted/name cases+4 skip-guard cases+3 regression cases+8 nested execution cases+1 allowed name case)' -ForegroundColor Green
+Write-Host 'PASS test_pretool_guard (pass+block+4 quoted/name cases+4 skip-guard cases+3 regression cases+8 nested execution cases+1 allowed name case+8 review cases+8 local cases)' -ForegroundColor Green
 exit 0
