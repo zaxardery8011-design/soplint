@@ -27,10 +27,10 @@ function Get-AstCommandSignatures {
     $signatures = @()
     foreach ($command in $commandAsts) {
         $parts = @()
-        $isStopProcess = $command.GetCommandName() -ieq 'Stop-Process'
         foreach ($element in $command.CommandElements) {
-            if ($NormalizeStopProcessNames -and $isStopProcess) {
-                # Include colon-bound parameter arguments and comma-separated names.
+            if ($NormalizeStopProcessNames) {
+                # Read colon-bound values and argument lists of every command, so nested
+                # execution is seen. Nested script blocks are visited as their own commands.
                 if ($element -is [System.Management.Automation.Language.CommandParameterAst]) {
                     $parts += '-' + $element.ParameterName
                 }
@@ -38,7 +38,7 @@ function Get-AstCommandSignatures {
                     param($node)
                     $node -is [System.Management.Automation.Language.StringConstantExpressionAst] -or
                     $node -is [System.Management.Automation.Language.ExpandableStringExpressionAst]
-                }, $true)
+                }, $false)
                 foreach ($nameAst in $nameAsts) { $parts += $nameAst.Value }
                 continue
             }
@@ -46,12 +46,7 @@ function Get-AstCommandSignatures {
                 $parts += '-' + $element.ParameterName
             } elseif ($element -is [System.Management.Automation.Language.StringConstantExpressionAst] -or
                       $element -is [System.Management.Automation.Language.ExpandableStringExpressionAst]) {
-                $value = $element.Value
-                if ($NormalizeStopProcessNames -and $element -ne $command.CommandElements[0]) {
-                    # A Stop-Process mention in an argument is not a command name.
-                    $value = $value -replace '(?i)Stop-Process', ''
-                }
-                $parts += $value
+                $parts += $element.Value
             }
         }
         if ($parts.Count -gt 0) { $signatures += ($parts -join ' ') }
