@@ -60,6 +60,13 @@ $cases = @(
     @{ name = 'allow python skill flag'; command = 'python train.py --skill daemon-ops'; expected = 0 }
     @{ name = 'allow docker logs'; command = 'docker logs agent-daemon'; expected = 0 }
     @{ name = 'allow git commit skill message'; command = 'git commit -m "fix skill loader for daemon"'; expected = 0 }
+    @{ name = 'deny systemctl user restart'; command = 'systemctl --user restart worker-daemon'; expected = 2 }
+    @{ name = 'deny docker compose restart'; command = 'docker compose restart agent-daemon'; expected = 2 }
+    @{ name = 'deny docker compose file restart'; command = 'docker compose -f docker-compose.yml restart agent-daemon'; expected = 2 }
+    @{ name = 'deny net.exe stop'; command = 'net.exe stop agent-daemon'; expected = 2 }
+    @{ name = 'allow docker compose logs'; command = 'docker compose logs agent-daemon'; expected = 0 }
+    @{ name = 'allow docker compose file logs'; command = 'docker compose -f docker-compose.yml logs agent-daemon'; expected = 0 }
+    @{ name = 'allow systemctl user status'; command = 'systemctl --user status worker-daemon'; expected = 0 }
 )
 
 foreach ($case in $cases) {
@@ -74,5 +81,25 @@ foreach ($case in $cases) {
     }
 }
 
-Write-Host 'PASS test_pretool_guard (pass+block+4 quoted/name cases+4 skip-guard cases+3 regression cases+8 nested execution cases+1 allowed name case+8 review cases+8 local cases)' -ForegroundColor Green
+# A broken rules file must be loud (exit 1 + message), not a silent pass.
+$tmp = Join-Path ([System.IO.Path]::GetTempPath()) "soplint_guard_$([guid]::NewGuid().ToString('N'))"
+New-Item -ItemType Directory -Path $tmp -Force | Out-Null
+try {
+    $broken = @{
+        'bad_json.json' = '{ "rules": [ { "id": "x" "kind": "deny" } ] }'
+        'bad_regex.json' = '{ "rules": [ { "id": "x", "kind": "deny", "pattern": "((", "reason": "r" } ] }'
+        'no_rules.json' = '{}'
+    }
+    foreach ($name in $broken.Keys) {
+        $path = Join-Path $tmp $name
+        $broken[$name] | Set-Content -LiteralPath $path -Encoding utf8NoBOM
+        $message = ($blockedPayload | & pwsh -NoProfile -File $guard -Rules $path 2>&1) | Out-String
+        if ($LASTEXITCODE -ne 1) { throw "expected $name to exit 1, got $LASTEXITCODE" }
+        if ($message -notmatch 'NOT CHECKED') { throw "expected $name to say NOT CHECKED" }
+    }
+} finally {
+    Remove-Item -LiteralPath $tmp -Recurse -Force
+}
+
+Write-Host 'PASS test_pretool_guard (pass+block+4 quoted/name cases+4 skip-guard cases+3 regression cases+8 nested execution cases+1 allowed name case+8 review cases+8 local cases+7 verb position cases+3 broken rules cases)' -ForegroundColor Green
 exit 0

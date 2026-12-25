@@ -37,9 +37,11 @@ Report which checks you ran and which were outside your permissions. Silently sk
 
 Ask which shape they want:
 
-1. **Claude Code plugin** (preferred): `/plugin marketplace add zaxardery8011-design/soplint`. The plugin root **is** the soplint checkout.
+1. **Claude Code plugin** (preferred): `/plugin marketplace add zaxardery8011-design/soplint`, then `/plugin install soplint@soplint`. The plugin root **is** the soplint checkout.
 2. **Vendor into an agent repo**: clone to `tools/soplint` inside that repo.
 3. **Use an existing checkout**: if the path already contains `bin/soplint.ps1` and the other required files, do not clone again.
+
+Install does not turn on the PreToolUse hook. The `settings.json` example is in `README.md`: `command` is `pwsh`, `args` are `-NoProfile`, `-File`, `${CLAUDE_PROJECT_DIR}/tools/soplint/hooks/pretool-guard.ps1`, and `"onFailure": "continue"`. `args` needs Claude Code v2.1.139 or later. `onFailure` needs v2.1.295 or later.
 
 Vendor clone (current directory = the agent repo):
 

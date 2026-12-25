@@ -80,8 +80,8 @@ Follow `README.md` → "For the AI Performing the Installation". It is **additiv
    ```
    Below 7.0 or missing → stop and give the user `winget install --id Microsoft.PowerShell`. Every later command must call `pwsh`, not `powershell`.
 4. **Pick a shape, list files, wait for approval** (source: `README.md` Step 3, `skills/soplint/SKILL.md` §3):
-   - Claude Code plugin (preferred): `/plugin marketplace add zaxardery8011-design/soplint`
-     - `TODO(confirm)`: `README.md` says this one command "registers the marketplace and the soplint skill". Whether a separate `/plugin install` step is also needed was not verified.
+   - Claude Code plugin (preferred): `/plugin marketplace add zaxardery8011-design/soplint`, then `/plugin install soplint@soplint`
+     - The first command registers the marketplace, the second installs the soplint skill. (source: `README.md`)
    - Vendor into the agent repo (cwd = agent repo):
      ```powershell
      git clone https://github.com/zaxardery8011-design/soplint.git tools/soplint
@@ -95,8 +95,7 @@ Follow `README.md` → "For the AI Performing the Installation". It is **additiv
    pwsh -NoProfile -File bin/soplint.ps1 -Config <path-to-their-soplint.config.json>
    ```
    A non-zero exit is a lint finding about the user's agent. Report it; do not edit `checks/`, `lib/`, `rules/` or the runner to make it pass.
-7. **Optional: pre-action hook.** `hooks/pretool-guard.ps1` reads `rules/guard-rules.json` by default; only `rules/guard-rules.example.json` ships.
-   - `TODO(confirm)`: the exact Claude Code `settings.json` hook entry (matcher, command line) is not documented in the repo. Do not guess one; ask the user or skip.
+7. **Optional: pre-action hook.** `hooks/pretool-guard.ps1` reads `rules/guard-rules.json` by default; only `rules/guard-rules.example.json` ships. Use the `settings.json` example in `README.md`: `command` is `pwsh`, `args` are `-NoProfile`, `-File`, `${CLAUDE_PROJECT_DIR}/tools/soplint/hooks/pretool-guard.ps1`, and `"onFailure": "continue"`. `args` needs Claude Code v2.1.139 or later (CHANGELOG and release v2.1.139). `onFailure` needs v2.1.295 or later (hooks reference; release v2.1.295 names `onFailure: "block"`).
    - `TODO(confirm)`: whether the intended step is copying the example to `rules/guard-rules.json` is not stated in `README.md`.
 
 ### Self-verify (run from the soplint checkout root; `tools/soplint` if vendored)

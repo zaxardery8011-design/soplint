@@ -3,7 +3,7 @@
     {
       "id": "deny-daemon-self-restart",
       "kind": "deny",
-      "pattern": "(?i)(?<![a-z])(Stop-Process|spps|taskkill|pkill|killall|kill|(Stop|Restart)-Service|(sc(\\.exe)?|net|systemctl|docker|pm2)\\s+(stop|restart))(?![a-z]).*daemon",
+      "pattern": "(?i)(?<![a-z])(Stop-Process|spps|taskkill|pkill|killall|kill|(Stop|Restart)-Service|(sc|net|systemctl|docker|pm2)(\\.exe)?(\\s+(-\\S+(\\s+(?!(?:stop|restart|compose|container|service)\\b)[^\\s-]\\S*)?|compose|container|service))*\\s+(stop|restart))(?![a-z]).*daemon",
       "reason": "Do not restart or kill a long-running daemon from inside its own guarded tool flow. This is a text match and also fires on quoted mentions. If you only meant to read or describe it, rephrase, or put the commit message in a file and use git commit -F. If you really need to stop it, ask the human to do it outside the agent."
     },
     {

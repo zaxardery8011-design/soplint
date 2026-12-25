@@ -81,7 +81,9 @@ function Get-GuardRules {
     $examplePath = Join-Path $repoRoot 'rules/guard-rules.example.json'
     $path = if (Test-Path -LiteralPath $RulesPath) { $RulesPath } else { $examplePath }
     if (-not (Test-Path -LiteralPath $path)) { return @() }
-    return @((Get-Content -Raw -LiteralPath $path -Encoding utf8 | ConvertFrom-Json).rules)
+    $parsed = Get-Content -Raw -LiteralPath $path -Encoding utf8 | ConvertFrom-Json
+    if ($null -eq $parsed.rules) { throw "no 'rules' list in $path" }
+    return @($parsed.rules)
 }
 
 function Find-RuleHit {
@@ -167,6 +169,10 @@ try {
             [Console]::Error.WriteLine("[pretool-guard] BLOCKED (error-path raw scan) by $($hit.id)")
             exit 2
         }
-    } catch {}
+    } catch {
+        # A broken rules file must not look like a clean pass.
+        [Console]::Error.WriteLine("[pretool-guard] NOT CHECKED, rules could not be used: $($_.Exception.Message)")
+        exit 1
+    }
     exit 0
 }

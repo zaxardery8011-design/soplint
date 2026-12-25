@@ -30,6 +30,8 @@ One JSON line per revision (`from_belief`, `to_belief`, `trigger`, `confidence_s
 
 Why external file instead of a prompt rule? Because prompt rules fail. I watched my agent violate a written "acknowledge belief changes" rule three times in one day. An agent can ignore an instruction silently; a missing or stale log file is loud. A lint check audits that the log is actually being written. (Could an agent with write access fake entries? Technically yes. That's a far higher bar than ignoring a prompt, and fakes leave greppable inconsistencies.)
 
+The command reads `beliefs_log` from `soplint.config.json` in the current folder, so do the Quickstart first. With the unedited example config the line lands in the bundled demo fixture.
+
 Limitation: `belief_revision_audit` checks only that the log exists, is non-empty, and has a recent modification time; it does not validate entries or detect fabricated revisions, and touching a non-empty file can satisfy the freshness check.
 
 ### 2. Discipline checks (run daily via cron / CI)
@@ -45,18 +47,43 @@ pwsh -NoProfile -File bin/soplint.ps1
 | `memory_frontmatter` | Memory files missing required metadata | Unsearchable memories are write-only memories |
 | `index_health` | Memory index oversized or with duplicate entries | A bloated index silently truncates what your agent loads each session |
 
+`decision_propagation` only sees one shape: the word `default` or `policy`, then at most 12 characters, then the value in backticks (``The default model is `opus` ``). A value without backticks, a longer gap, wording in another language, or a file in a subfolder of `memory_dir` is not checked and still passes.
+
 Each check exits non-zero on failure, so wiring into CI or a cron job is trivial. Failures should land somewhere your agent has to face them. An inbox, a ping, a blocked merge.
 
 ### 3. Pre-action gate (hook)
 
-`hooks/pretool-guard.ps1` runs as a PreToolUse hook. For shell commands, it reduces the PowerShell input to AST command signatures before applying external deny/novelty regex rules. The shipped `deny-daemon-self-restart` rule matches a verb and `daemon` only when both are in the same signature or the same quoted string. Covered verbs are `Stop-Process` (colon-bound names, comma-separated names, and a name inside a `{ }` filter), `spps`, `taskkill`, `pkill`, `killall`, `kill`, `Stop-Service`, `Restart-Service`, and `sc`, `sc.exe`, `net`, `systemctl`, `docker`, or `pm2` followed by `stop` or `restart`. A newline inside one quoted command is folded before matching. A quoted command piped to `Invoke-Expression` or `pwsh -Command -`, assigned and then passed to `Invoke-Expression`, or passed to `[scriptblock]::Create`, is included. Statements separated by `;` are matched separately. This deliberately also blocks matching text such as `Write-Host 'Stop-Process daemon'`, even though it only prints a string. It also does not catch scheduler commands, `-EncodedCommand`, wildcards, process IDs, or any form where the name comes before the verb, such as `Get-Process daemon | Stop-Process` or `(Get-Process daemon).Kill()`. It does not catch targets built at run time, such as a name held in a variable, string concatenation, or splat. Other rules retain the existing signature extraction. This is a guardrail, not a sandbox. Rules live in external JSON:
+`hooks/pretool-guard.ps1` runs as a PreToolUse hook. For shell commands, it reduces the PowerShell input to AST command signatures before applying external deny/novelty regex rules. The shipped `deny-daemon-self-restart` rule matches a verb and `daemon` only when both are in the same signature or the same quoted string. Covered verbs are `Stop-Process` (colon-bound names, comma-separated names, and a name inside a `{ }` filter), `spps`, `taskkill`, `pkill`, `killall`, `kill`, `Stop-Service`, `Restart-Service`, and `sc`, `net`, `systemctl`, `docker`, or `pm2` (with or without `.exe`) followed by `stop` or `restart`; options and the words `compose`, `container`, or `service` may sit in between, as in `systemctl --user restart` or `docker compose -f x.yml restart`. Other verbs such as `docker rm` or `pm2 delete` are not covered. A newline inside one quoted command is folded before matching. A quoted command piped to `Invoke-Expression` or `pwsh -Command -`, assigned and then passed to `Invoke-Expression`, or passed to `[scriptblock]::Create`, is included. Top-level statements separated by `;` are matched separately; statements inside one `{ }` argument are matched together. This deliberately also blocks matching text such as `Write-Host 'Stop-Process daemon'`, even though it only prints a string. It also does not catch scheduler commands, `-EncodedCommand`, wildcards, process IDs, or any form where the name comes before the verb, such as `Get-Process daemon | Stop-Process` or `(Get-Process daemon).Kill()`. It does not catch targets built at run time, such as a name held in a variable, string concatenation, or splat. Other rules retain the existing signature extraction. This is a guardrail, not a sandbox. Rules live in external JSON:
 
 - **Deny rules.** Hard red lines, checked first and never bypassed by `skip-guard`. Example shipped: an agent must never respawn its own daemon (learned via cascade process death).
 - **Novelty gate.** Before the agent builds a new tool, it must prove it scanned existing tools first (an acknowledgement comment). `skip-guard` skips only this gate, acting as an acknowledgement. The agent that rebuilds tools it already has is burning your money twice.
 
 For shell commands, a trailing `# novelty-checked` comment is discarded during AST signature extraction and does not acknowledge the gate; the acknowledgement must be present in scanned content or command arguments (for example, `New-Item tools/helper.ps1 novelty-checked`).
 
-See `rules/guard-rules.example.json` for the expected rule-file shape.
+See `rules/guard-rules.example.json` for the expected rule-file shape. If the rules file cannot be read or a pattern is invalid, the hook exits 1 and prints `NOT CHECKED`; the tool call still goes through with `"onFailure": "continue"`.
+
+Installing soplint does not turn the hook on. To use it in Claude Code, add this to the agent repo's `.claude/settings.json` (path shown for a copy in `tools/soplint`). `args` spawns `pwsh` with no shell and needs Claude Code v2.1.139 or later (CHANGELOG and release v2.1.139: "Added hook args: string[] field"). `onFailure` needs v2.1.295 or later (hooks reference Command hook fields: `"continue"` or `"block"` require v2.1.295+; release v2.1.295 names `onFailure: "block"`). When `args` is set, a `shell` field is ignored.
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell|Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "pwsh",
+            "args": ["-NoProfile", "-File", "${CLAUDE_PROJECT_DIR}/tools/soplint/hooks/pretool-guard.ps1"],
+            "timeout": 10,
+            "onFailure": "continue"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
 
 Scope: the AST parse understands PowerShell commands. If your agent shells out through bash or python, you need an equivalent parser on that side. The deny-rules JSON is portable, the parser is not.
 
@@ -78,20 +105,21 @@ Requires PowerShell 7+ (runs on Linux / macOS / Windows. CI covers all three). S
 
 ## Install in an agent repo
 
-One-line install as a Claude Code plugin:
+Install as a Claude Code plugin (two commands):
 
 ```
 /plugin marketplace add zaxardery8011-design/soplint
+/plugin install soplint@soplint
 ```
 
-That registers the marketplace and the soplint skill. The skill checks PowerShell 7, writes `soplint.config.json` with your agent's paths, runs `bin/soplint.ps1`, and reports pass/fail.
+The first registers the marketplace, the second installs the soplint skill. The skill checks PowerShell 7, writes `soplint.config.json` with your agent's paths, runs `bin/soplint.ps1`, and reports pass/fail.
 
 Fallback if you are not using Claude Code plugins: vendor or clone the repo and point `soplint.config.json` at your agent's real files:
 
 ```powershell
 git clone https://github.com/zaxardery8011-design/soplint.git tools/soplint
 Copy-Item tools/soplint/soplint.config.example.json soplint.config.json
-# edit paths in soplint.config.json
+# edit paths in soplint.config.json first: the example paths do not exist in your repo, so an unedited copy reports 4 fail
 pwsh -NoProfile -File tools/soplint/bin/soplint.ps1 -Config soplint.config.json
 ```
 
@@ -104,8 +132,10 @@ Typical passing output:
 [OK ] memory_frontmatter.ps1 - PASS memory-frontmatter (1 memory files scanned)
 
 ============================================================
-SOPLINT: 4 pass / 0 fail
+SOPLINT: 4 pass / 0 fail (1.58s)
 ```
+
+With the example config there is one more line, `PACKAGE FIXTURE: ...`, saying that the demo files were checked and not your agent.
 
 In CI, run the same command and let non-zero exits fail the build. In a long-running agent, run it from a scheduler and route failures into the agent inbox.
 
@@ -162,7 +192,7 @@ You are installing soplint for your human.
 
 This installation is **additive only**: create only this tool's own files. Do not touch their other settings, do not edit their shell profile, and do not modify any existing files unless they explicitly allow it and you make a backup first.
 
-Prefer the Claude Code plugin (`/plugin marketplace add zaxardery8011-design/soplint`). Otherwise "install" means: get a complete soplint checkout, copy `soplint.config.example.json` to `soplint.config.json`, and prove the package runs. Pointing that config at the agent's real files is a separate, approved edit.
+Prefer the Claude Code plugin (`/plugin marketplace add zaxardery8011-design/soplint`, then `/plugin install soplint@soplint`). Otherwise "install" means: get a complete soplint checkout, copy `soplint.config.example.json` to `soplint.config.json`, and prove the package runs. Pointing that config at the agent's real files is a separate, approved edit.
 
 ### Step 0 - Capability Check First
 
