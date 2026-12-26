@@ -85,6 +85,11 @@ Installing soplint does not turn the hook on. To use it in Claude Code, add this
 }
 ```
 
+Check that it works before relying on it. Start a new session and ask Claude Code to run `echo 'Stop-Process daemon'`. It only prints text, and the hook must block it. If the text is printed, the hook is not running, and with `"onFailure": "continue"` nothing else will stop the command. Two known causes:
+
+- You installed soplint as a plugin, so there is no `tools/soplint` in your repo. Clone a copy there, or point `args` at your own checkout.
+- On Windows, `(Get-Command pwsh).Source` contains `WindowsApps`. That is the Store/MSIX build, and the hook may not be able to start this `pwsh`.
+
 Scope: the AST parse understands PowerShell commands. If your agent shells out through bash or python, you need an equivalent parser on that side. The deny-rules JSON is portable, the parser is not.
 
 ## Quickstart

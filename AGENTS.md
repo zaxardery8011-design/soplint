@@ -96,7 +96,8 @@ Follow `README.md` → "For the AI Performing the Installation". It is **additiv
    ```
    A non-zero exit is a lint finding about the user's agent. Report it; do not edit `checks/`, `lib/`, `rules/` or the runner to make it pass.
 7. **Optional: pre-action hook.** `hooks/pretool-guard.ps1` reads `rules/guard-rules.json` by default; only `rules/guard-rules.example.json` ships. Use the `settings.json` example in `README.md`: `command` is `pwsh`, `args` are `-NoProfile`, `-File`, `${CLAUDE_PROJECT_DIR}/tools/soplint/hooks/pretool-guard.ps1`, and `"onFailure": "continue"`. `args` needs Claude Code v2.1.139 or later (CHANGELOG and release v2.1.139). `onFailure` needs v2.1.295 or later (hooks reference; release v2.1.295 names `onFailure: "block"`).
-   - `TODO(confirm)`: whether the intended step is copying the example to `rules/guard-rules.json` is not stated in `README.md`.
+   - No copy is needed to use the shipped rules: when `rules/guard-rules.json` does not exist, the hook reads `rules/guard-rules.example.json`. Copy it to `rules/guard-rules.json` only to change the rules.
+   - A plugin install has no `tools/soplint` in the agent repo. Clone a copy there first, or use the path of an existing checkout. Then run the check described below the example in `README.md`.
 
 ### Self-verify (run from the soplint checkout root; `tools/soplint` if vendored)
 
